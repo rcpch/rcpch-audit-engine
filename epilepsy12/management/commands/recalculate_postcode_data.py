@@ -97,7 +97,8 @@ class Command(BaseCommand):
             help=(
                 "Recalculate IMD and location for every case, not just those "
                 "missing them. Cases whose postcode cannot be looked up have "
-                "their location cleared. A failed lookup keeps the existing value."
+                "their location cleared. A failed lookup keeps the existing value, "
+                "for both IMD and location."
             ),
         )
         parser.add_argument(
@@ -145,25 +146,40 @@ class Command(BaseCommand):
             "cleared": 0,
             "skipped": 0,
             "present": 0,
+            "changed": 0,
         }
         errors = 0
 
         for ix, case in enumerate(cases.iterator(), 1):
             prefix = f"  [{ix}/{to_process}] Case {case.pk}:"
+
+            # IMD and location are handled independently, so an error looking
+            # up one (e.g. a timeout from the country or IMD API) does not stop
+            # the other being filled in.
             try:
                 imd_status, imd_message = self._update_imd(case, rebuild)
                 imd_counts[imd_status] += 1
-
-                location_status = update_location_for_case(case, rebuild=rebuild)
-                location_counts[location_status] += 1
-
-                self.stdout.write(f"{prefix} {imd_message}; location {location_status}")
             except Exception as exc:
                 errors += 1
-                self.stderr.write(self.style.ERROR(f"{prefix} ERROR — {exc}"))
+                imd_message = "IMD ERROR"
+                self.stderr.write(self.style.ERROR(f"{prefix} IMD ERROR — {exc}"))
                 logger.exception(
-                    "recalculate_postcode_data failed for case %s", case.pk
+                    "recalculate_postcode_data: IMD failed for case %s", case.pk
                 )
+
+            try:
+                location_status = update_location_for_case(case, rebuild=rebuild)
+                location_counts[location_status] += 1
+                location_message = f"location {location_status}"
+            except Exception as exc:
+                errors += 1
+                location_message = "location ERROR"
+                self.stderr.write(self.style.ERROR(f"{prefix} location ERROR — {exc}"))
+                logger.exception(
+                    "recalculate_postcode_data: location failed for case %s", case.pk
+                )
+
+            self.stdout.write(f"{prefix} {imd_message}; {location_message}")
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -174,7 +190,8 @@ class Command(BaseCommand):
                 f"Locations: {location_counts['filled']} filled in, "
                 f"{location_counts['failed']} lookups failed, "
                 f"{location_counts['cleared']} cleared, "
-                f"{location_counts['skipped']} could not be looked up. "
+                f"{location_counts['skipped']} could not be looked up, "
+                f"{location_counts['changed']} left alone as the case changed during the lookup. "
                 f"{errors} errors."
             )
         )
@@ -188,10 +205,18 @@ class Command(BaseCommand):
         if not _imd_lookup_possible(case.postcode, _cohort_for_case(case)):
             return "skipped", "IMD skipped (no usable postcode or cohort)"
 
-        recalculate_imd_for_case(case)
-        after = case.index_of_multiple_deprivation_quintile
+        # A failed lookup during a rebuild keeps the existing quintile.
+        after = recalculate_imd_for_case(case, keep_existing_on_failure=True)
         if after is None:
-            return "failed", f"IMD {before} → None (lookup failed)"
+            kept = (
+                f" (lookup failed, kept {before})"
+                if before is not None
+                else " (lookup failed)"
+            )
+            return (
+                "failed",
+                f"IMD {before} → {case.index_of_multiple_deprivation_quintile}{kept}",
+            )
         return "recalculated", f"IMD {before} → {after}"
 
     def _dry_run(self, cases, scope, mode, total, rebuild):

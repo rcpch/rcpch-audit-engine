@@ -109,9 +109,16 @@ def imd_for_postcode(user_postcode: str, year: int = 2019) -> int | None:
     return response.json()["result"]["data_quantile"]
 
 
-def recalculate_imd_for_case(case) -> None:
+def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> int | None:
     """
     Recalculates the IMD quintile for a Case and persists only that field.
+
+    Returns the quintile looked up, or None if no lookup was made or it failed.
+
+    If the lookup fails the quintile is set to None, unless
+    ``keep_existing_on_failure`` is True: then an existing quintile is kept.
+    (The signals leave it False, since after a postcode change the old
+    quintile no longer applies. The bulk rebuild command sets it.)
 
     No-op if any of the following are true:
     - case.postcode is absent or an unknown/placeholder postcode
@@ -161,6 +168,18 @@ def recalculate_imd_for_case(case) -> None:
         )
         quintile = None
 
+    if (
+        quintile is None
+        and keep_existing_on_failure
+        and case.index_of_multiple_deprivation_quintile is not None
+    ):
+        logger.warning(
+            "IMD lookup failed for case %s; keeping existing quintile %s",
+            case.pk,
+            case.index_of_multiple_deprivation_quintile,
+        )
+        return None
+
     # Use queryset update to skip Case.save() and its signals entirely.
     from django.apps import apps
 
@@ -170,3 +189,4 @@ def recalculate_imd_for_case(case) -> None:
     )
     # Keep the in-memory object consistent.
     case.index_of_multiple_deprivation_quintile = quintile
+    return quintile

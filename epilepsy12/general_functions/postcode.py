@@ -6,6 +6,7 @@ import re
 from django.apps import apps
 from django.conf import settings
 from django.contrib.gis.geos import Point
+from django.db.models import Q
 
 from ..constants import UNKNOWN_POSTCODES_NO_SPACES
 
@@ -133,6 +134,9 @@ def update_location_for_case(case, rebuild: bool = False) -> str:
     - ``"filled"``: the locations were looked up and saved
     - ``"failed"``: the lookup returned no coordinates. Any existing locations
       are kept, so a failed API call during a rebuild loses no data.
+    - ``"changed"``: the case's postcode changed (for example the child opted
+      out) or, when not rebuilding, its location was filled in, while the
+      lookup was running. The newer data is left alone.
 
     Mirrors the lookup in ``Case.save()``, but persists with a queryset
     ``.update()`` so Case.save() and its post_save signals are not re-run.
@@ -144,11 +148,18 @@ def update_location_for_case(case, rebuild: bool = False) -> str:
 
     Case = apps.get_model("epilepsy12", "Case")
 
+    # Only write if the case still has the postcode this lookup was for, so a
+    # concurrent postcode change or opt out (which clears the postcode and
+    # location) is never overwritten.
+    if case.postcode is None:
+        unchanged = Case.objects.filter(pk=case.pk, postcode__isnull=True)
+    else:
+        unchanged = Case.objects.filter(pk=case.pk, postcode=case.postcode)
+
     if not location_lookup_possible(case.postcode):
         if rebuild and (case.location_wgs84 is not None or case.location_bng is not None):
-            Case.objects.filter(pk=case.pk).update(
-                location_wgs84=None, location_bng=None
-            )
+            if not unchanged.update(location_wgs84=None, location_bng=None):
+                return "changed"
             case.location_wgs84 = None
             case.location_bng = None
             return "cleared"
@@ -164,9 +175,12 @@ def update_location_for_case(case, rebuild: bool = False) -> str:
     # British National Grid (SRID 27700), see Case.save() for why both are stored.
     location_bng = location_wgs84.transform(27700, clone=True)
 
-    Case.objects.filter(pk=case.pk).update(
-        location_wgs84=location_wgs84, location_bng=location_bng
-    )
+    if not rebuild:
+        unchanged = unchanged.filter(
+            Q(location_wgs84__isnull=True) | Q(location_bng__isnull=True)
+        )
+    if not unchanged.update(location_wgs84=location_wgs84, location_bng=location_bng):
+        return "changed"
     case.location_wgs84 = location_wgs84
     case.location_bng = location_bng
     return "filled"

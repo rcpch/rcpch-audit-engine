@@ -334,3 +334,155 @@ def test_command_dry_run_makes_no_api_calls(
     assert "[DRY RUN]" in output
     assert "1 are missing IMD and 1 are missing a location" in output
     assert expected in output
+
+
+# ── Review fixes: concurrent changes, failed rebuild lookups, independent fields ──
+
+
+@pytest.mark.django_db
+def test_update_location_does_not_restore_location_after_opt_out_during_lookup(
+    mock_apis, e12_case_factory
+):
+    case = e12_case_factory(postcode="WC1X8SH")
+    _clear_location(case)
+
+    def opt_out_during_lookup(postcode):
+        # Opting out clears the postcode and location while the lookup runs.
+        Case.objects.filter(pk=case.pk).update(
+            postcode=None, location_wgs84=None, location_bng=None
+        )
+        return OTHER_COORDINATES
+
+    mock_apis["update_coords"].side_effect = opt_out_during_lookup
+
+    assert update_location_for_case(case) == "changed"
+    saved = Case.objects.get(pk=case.pk)
+    assert saved.postcode is None
+    assert saved.location_wgs84 is None
+    assert saved.location_bng is None
+
+
+@pytest.mark.django_db
+def test_update_location_rebuild_does_not_overwrite_new_postcode(
+    mock_apis, e12_case_factory
+):
+    case = e12_case_factory(postcode="WC1X8SH")
+    new_location = Point(-2.0, 52.0, srid=4326)
+
+    def postcode_changed_during_lookup(postcode):
+        Case.objects.filter(pk=case.pk).update(
+            postcode="SW1A1AA", location_wgs84=new_location
+        )
+        return OTHER_COORDINATES
+
+    mock_apis["update_coords"].side_effect = postcode_changed_during_lookup
+
+    assert update_location_for_case(case, rebuild=True) == "changed"
+    saved = Case.objects.get(pk=case.pk)
+    assert saved.postcode == "SW1A1AA"
+    assert saved.location_wgs84.coords == pytest.approx((-2.0, 52.0))
+
+
+@pytest.mark.django_db
+def test_update_location_missing_only_does_not_overwrite_location_filled_during_lookup(
+    mock_apis, e12_case_factory
+):
+    case = e12_case_factory(postcode="WC1X8SH")
+    _clear_location(case)
+
+    def filled_during_lookup(postcode):
+        Case.objects.filter(pk=case.pk).update(
+            location_wgs84=Point(*COORDINATES, srid=4326),
+            location_bng=Point(*COORDINATES, srid=4326).transform(27700, clone=True),
+        )
+        return OTHER_COORDINATES
+
+    mock_apis["update_coords"].side_effect = filled_during_lookup
+
+    assert update_location_for_case(case) == "changed"
+    assert Case.objects.get(pk=case.pk).location_wgs84.coords == pytest.approx(
+        COORDINATES
+    )
+
+
+@pytest.mark.django_db
+def test_update_location_rebuild_clear_does_not_remove_location_for_new_postcode(
+    mock_apis, e12_case_factory
+):
+    case = e12_case_factory(postcode="WC1X8SH")
+    Case.objects.filter(pk=case.pk).update(postcode="ZZ993CZ")
+    case.refresh_from_db()
+    # Someone saves a real postcode before the clear is written.
+    Case.objects.filter(pk=case.pk).update(postcode="SW1A1AA")
+
+    assert update_location_for_case(case, rebuild=True) == "changed"
+    assert Case.objects.get(pk=case.pk).location_wgs84 is not None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("failure", ["none", "exception"])
+def test_command_rebuild_keeps_existing_imd_when_lookup_fails(
+    mock_apis, failure, e12_case_factory
+):
+    case = e12_case_factory(
+        postcode="WC1X8SH", registration__first_paediatric_assessment_date=COHORT_7_DATE
+    )
+    assert Case.objects.get(pk=case.pk).index_of_multiple_deprivation_quintile == 2
+
+    if failure == "none":
+        mock_apis["imd"].return_value = None
+    else:
+        mock_apis["imd"].side_effect = TimeoutError("census platform timed out")
+    stdout = StringIO()
+    call_command(
+        "recalculate_postcode_data",
+        "--cohort",
+        str(_cohort(case)),
+        "--rebuild",
+        stdout=stdout,
+    )
+
+    assert Case.objects.get(pk=case.pk).index_of_multiple_deprivation_quintile == 2
+    assert "1 lookups failed" in stdout.getvalue()
+
+
+@pytest.mark.django_db
+def test_imd_signal_path_still_clears_quintile_when_lookup_fails(
+    mock_apis, e12_case_factory
+):
+    """Without keep_existing_on_failure (the signal path), a failed lookup clears it."""
+    from epilepsy12.general_functions.index_multiple_deprivation import (
+        recalculate_imd_for_case,
+    )
+
+    case = e12_case_factory(
+        postcode="WC1X8SH", registration__first_paediatric_assessment_date=COHORT_7_DATE
+    )
+    mock_apis["imd"].return_value = None
+
+    assert recalculate_imd_for_case(case) is None
+    assert Case.objects.get(pk=case.pk).index_of_multiple_deprivation_quintile is None
+
+
+@pytest.mark.django_db
+def test_command_fills_location_when_imd_lookup_raises(mock_apis, e12_case_factory):
+    case = e12_case_factory(
+        postcode="WC1X8SH", registration__first_paediatric_assessment_date=COHORT_8_DATE
+    )
+    _clear_location(case)
+    _clear_imd(case)
+    # For cohort 8+ the country lookup happens outside the IMD helper's own
+    # error handling, so a timeout there raises out of the IMD step.
+    mock_apis["country"].side_effect = TimeoutError("postcodes.io timed out")
+
+    stderr = StringIO()
+    call_command(
+        "recalculate_postcode_data",
+        "--cohort",
+        str(_cohort(case)),
+        stdout=StringIO(),
+        stderr=stderr,
+    )
+
+    assert "IMD ERROR" in stderr.getvalue()
+    assert Case.objects.get(pk=case.pk).location_wgs84 is not None
