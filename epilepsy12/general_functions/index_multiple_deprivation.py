@@ -124,7 +124,7 @@ def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> in
     - case.postcode is absent or an unknown/placeholder postcode
 
     A postcode starting with a prefix in IMD_SKIP_POSTCODE_PREFIXES (e.g.
-    Jersey) has no IMD: no lookup is made and the quintile is cleared.
+    Jersey, Isle of Man) has no IMD: no lookup is made and the quintile is cleared.
     - case has no Registration yet, or Registration.cohort is not yet set
 
     Uses queryset .update() rather than case.save() to avoid re-triggering
