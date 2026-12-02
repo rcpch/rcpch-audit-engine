@@ -132,7 +132,7 @@ def test_update_location_reports_failed_lookup(mock_apis, e12_case_factory):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("postcode", ["ZZ993CZ", "JE11AA", None])
+@pytest.mark.parametrize("postcode", ["ZZ993CZ", None])
 def test_update_location_skips_unusable_postcodes(
     mock_apis, postcode, e12_case_factory
 ):
@@ -145,6 +145,23 @@ def test_update_location_skips_unusable_postcodes(
     assert update_location_for_case(case) == "skipped"
     assert update_location_for_case(case, rebuild=True) == "skipped"
     mock_apis["update_coords"].assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("postcode", ["JE24UH", "IM13LY"])
+def test_update_location_looks_up_jersey_and_isle_of_man_postcodes(
+    mock_apis, postcode, e12_case_factory
+):
+    """JE and IM postcodes have no IMD, but their location can still be looked up."""
+    case = e12_case_factory(postcode="WC1X8SH")
+    Case.objects.filter(pk=case.pk).update(
+        postcode=postcode, location_wgs84=None, location_bng=None
+    )
+    case.refresh_from_db()
+
+    assert update_location_for_case(case) == "filled"
+    mock_apis["update_coords"].assert_called_once_with(postcode=postcode)
+    assert Case.objects.get(pk=case.pk).location_wgs84 is not None
 
 
 @pytest.mark.django_db
