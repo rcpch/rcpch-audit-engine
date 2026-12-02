@@ -122,13 +122,16 @@ def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> in
 
     No-op if any of the following are true:
     - case.postcode is absent or an unknown/placeholder postcode
+
+    A postcode starting with a prefix in IMD_SKIP_POSTCODE_PREFIXES (e.g.
+    Jersey) has no IMD: no lookup is made and the quintile is cleared.
     - case has no Registration yet, or Registration.cohort is not yet set
 
     Uses queryset .update() rather than case.save() to avoid re-triggering
     Case.post_save signals and coordinate lookups.
     Also updates the in-memory instance so the caller sees the new value.
     """
-    from ..constants import UNKNOWN_POSTCODES_NO_SPACES
+    from ..constants import UNKNOWN_POSTCODES_NO_SPACES, IMD_SKIP_POSTCODE_PREFIXES
 
     postcode = case.postcode
     if not postcode:
@@ -136,6 +139,10 @@ def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> in
 
     normalised = postcode.replace(" ", "").replace("-", "").upper()
     if normalised in UNKNOWN_POSTCODES_NO_SPACES:
+        return
+
+    if normalised.startswith(tuple(IMD_SKIP_POSTCODE_PREFIXES)):
+        _store_imd_quintile(case, None)
         return
 
     try:
@@ -180,7 +187,12 @@ def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> in
         )
         return None
 
-    # Use queryset update to skip Case.save() and its signals entirely.
+    _store_imd_quintile(case, quintile)
+    return quintile
+
+
+def _store_imd_quintile(case, quintile: int | None) -> None:
+    """Persists only the IMD quintile, without Case.save() or its signals."""
     from django.apps import apps
 
     Case = apps.get_model("epilepsy12", "Case")
@@ -189,4 +201,3 @@ def recalculate_imd_for_case(case, keep_existing_on_failure: bool = False) -> in
     )
     # Keep the in-memory object consistent.
     case.index_of_multiple_deprivation_quintile = quintile
-    return quintile

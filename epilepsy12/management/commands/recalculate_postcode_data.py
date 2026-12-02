@@ -40,7 +40,10 @@ from django.db.models import BooleanField, ExpressionWrapper, Q
 
 # RCPCH imports
 from epilepsy12.models import Case
-from epilepsy12.constants import UNKNOWN_POSTCODES_NO_SPACES
+from epilepsy12.constants import (
+    UNKNOWN_POSTCODES_NO_SPACES,
+    IMD_SKIP_POSTCODE_PREFIXES,
+)
 from epilepsy12.general_functions.index_multiple_deprivation import (
     recalculate_imd_for_case,
 )
@@ -60,7 +63,9 @@ def _imd_lookup_possible(postcode, cohort) -> bool:
     if not postcode or cohort is None:
         return False
     normalised = str(postcode).replace(" ", "").replace("-", "").upper()
-    return normalised not in UNKNOWN_POSTCODES_NO_SPACES
+    return normalised not in UNKNOWN_POSTCODES_NO_SPACES and not normalised.startswith(
+        tuple(IMD_SKIP_POSTCODE_PREFIXES)
+    )
 
 
 def _cohort_for_case(case):
