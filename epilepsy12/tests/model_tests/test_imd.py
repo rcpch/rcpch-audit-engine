@@ -228,6 +228,36 @@ def test_imd_not_calculated_for_unknown_postcode(
 @patch(COORDS_PATCH)
 @patch(IMD_PATCH)
 @patch(COUNTRY_PATCH, return_value="E92000001")
+@pytest.mark.parametrize("skipped_postcode", ["JE2 4UH", "IM1 3LY"])
+def test_imd_not_calculated_for_jersey_or_isle_of_man_postcode(
+    mock_country, mock_imd, mock_coords, skipped_postcode, e12_case_factory
+):
+    """Jersey (JE) and Isle of Man (IM) postcodes have no IMD: no API call, and the quintile is cleared."""
+    mock_coords.return_value = (-0.1234, 51.5678)
+    mock_imd.return_value = 3
+
+    case = e12_case_factory(
+        postcode="WC1X8SH",
+        registration__first_paediatric_assessment_date=date(2024, 6, 1),
+    )
+    case.refresh_from_db()
+    assert case.index_of_multiple_deprivation_quintile == 3
+    mock_imd.reset_mock()
+    mock_country.reset_mock()
+
+    case.postcode = skipped_postcode
+    case.save()
+
+    mock_imd.assert_not_called()
+    mock_country.assert_not_called()
+    case.refresh_from_db()
+    assert case.index_of_multiple_deprivation_quintile is None
+
+
+@pytest.mark.django_db
+@patch(COORDS_PATCH)
+@patch(IMD_PATCH)
+@patch(COUNTRY_PATCH, return_value="E92000001")
 def test_imd_not_calculated_when_no_registration(
     mock_country, mock_imd, mock_coords, e12_case_factory
 ):

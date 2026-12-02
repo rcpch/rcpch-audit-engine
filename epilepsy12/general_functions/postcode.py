@@ -1,7 +1,6 @@
 import requests
 import logging
 from random import randint
-import re
 
 from django.apps import apps
 from django.conf import settings
@@ -14,11 +13,10 @@ from ..constants import UNKNOWN_POSTCODES_NO_SPACES
 logger = logging.getLogger(__name__)
 
 
-def is_valid_postcode(postcode: str, is_jersey=False) -> bool:
+def is_valid_postcode(postcode: str) -> bool:
     """
     Returns True if postcode valid. False otherwise.
-    If is_jersey is True, the postcode is validated against the Jersey postcode format - this is less
-    rigorous than the API validation but is necessary since the API does not support Jersey postcodes.
+    Jersey (JE) and Isle of Man (IM) postcodes are validated by the API like any other.
     """
 
     # convert to upper case and remove spaces
@@ -26,9 +24,6 @@ def is_valid_postcode(postcode: str, is_jersey=False) -> bool:
     # look for unknown postcodes
     if formatted in UNKNOWN_POSTCODES_NO_SPACES:
         return True
-
-    if is_jersey:
-        return validate_jersey_postcode(value=postcode)
 
     # check against API
     url = f"{settings.POSTCODES_IO_API_URL}/postcodes/{postcode}/validate"
@@ -53,19 +48,6 @@ def is_valid_postcode(postcode: str, is_jersey=False) -> bool:
     logger.error(
         f"Postcode validation failure. Could not validate postcode at {url}. {response.status_code=}"
     )
-    return True
-
-
-def validate_jersey_postcode(value):
-    """
-    Validates if the given value matches the Jersey postcode format (JE# #AA or JE###AA without spaces).
-    """
-    value = value.upper().replace(" ", "")  # Convert to uppercase and remove all spaces
-    pattern = (
-        r"^JE\d{1,2}\d[ABD-HJLNP-UW-Z]{2}$"  # Regex for Jersey postcodes without spaces
-    )
-    if not re.match(pattern, value):
-        return False
     return True
 
 
@@ -106,15 +88,12 @@ def coordinates_for_postcode(postcode: str) -> bool:
 def location_lookup_possible(postcode) -> bool:
     """
     Returns True if postcodes.io can be asked for this postcode's location:
-    it is present, not an unknown/placeholder postcode, and not a Jersey
-    postcode (postcodes.io does not cover Jersey). Makes no API call.
+    it is present and not an unknown/placeholder postcode. Makes no API call.
     """
     if not postcode:
         return False
     normalised = str(postcode).replace(" ", "").replace("-", "").upper()
-    return normalised not in UNKNOWN_POSTCODES_NO_SPACES and not normalised.startswith(
-        "JE"
-    )
+    return normalised not in UNKNOWN_POSTCODES_NO_SPACES
 
 
 def update_location_for_case(case, rebuild: bool = False) -> str:
@@ -127,8 +106,8 @@ def update_location_for_case(case, rebuild: bool = False) -> str:
 
     Returns one of:
     - ``"present"``: the case already has both locations (not rebuilding)
-    - ``"skipped"``: no lookup is possible (no postcode, an unknown/placeholder
-      postcode, or a Jersey postcode) and there was nothing to clear
+    - ``"skipped"``: no lookup is possible (no postcode, or an unknown/placeholder
+      postcode) and there was nothing to clear
     - ``"cleared"``: rebuilding, no lookup is possible, and the existing
       locations were cleared
     - ``"filled"``: the locations were looked up and saved

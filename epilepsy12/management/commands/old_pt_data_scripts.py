@@ -189,7 +189,7 @@ def insert_old_pt_data(csv_path: str = "data.csv"):
             }
             continue
 
-        if not is_valid_postcode(record["postcode"], is_jersey=False):
+        if not is_valid_postcode(record["postcode"]):
             reason = "Invalid postcode"
             print(
                 f'Record: {record["nhs_number"]} - { reason } - Skipping insertion...'

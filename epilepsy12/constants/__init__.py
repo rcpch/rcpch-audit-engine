@@ -15,7 +15,7 @@ from .focal_seizures import *
 from .non_epilepsy_fields import *
 from .kpi import *
 from .integrated_care_boards import *
-from .postcodes import UNKNOWN_POSTCODES_NO_SPACES
+from .postcodes import UNKNOWN_POSTCODES_NO_SPACES, IMD_SKIP_POSTCODE_PREFIXES
 from .rcpch_organisations import *
 from .severity import *
 from .open_uk_networks import *

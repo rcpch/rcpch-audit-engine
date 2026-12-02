@@ -170,7 +170,7 @@ class CaseForm(forms.ModelForm):
 
     def clean_postcode(self):
         postcode = self.cleaned_data["postcode"]
-        if is_valid_postcode(postcode=postcode, is_jersey=self.is_jersey):
+        if is_valid_postcode(postcode=postcode):
             return postcode
 
         raise ValidationError("Invalid postcode")
