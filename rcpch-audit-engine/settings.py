@@ -482,12 +482,24 @@ SILKY_MAX_RECORDED_REQUESTS = 10**4
 SILKY_MAX_RECORDED_REQUESTS_CHECK_PERCENT = 1
 
 
-def silky_intercept_func(request):
-    # Only profile NPDA routes (not login, captcha etc)
-    if not request.path.startswith("/account/") and not request.path.startswith("/captcha/"):
-        return True
+SILKY_INTERCEPT_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
-    return False
+
+def silky_intercept_func(request):
+    # Skip non-standard methods (eg scanners sending UNSUBSCRIBE) - silk stores
+    # the method in a varchar(10) column so longer ones crash the request
+    if request.method not in SILKY_INTERCEPT_METHODS:
+        return False
+
+    # Only profile logged in users
+    if request.user.is_anonymous:
+        return False
+
+    # Don't profile login, captcha etc
+    if request.path.startswith("/account/") or request.path.startswith("/captcha/"):
+        return False
+
+    return True
 
 
 SILKY_INTERCEPT_FUNC = silky_intercept_func
