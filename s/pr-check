@@ -1,5 +1,7 @@
 #!/bin/bash -e
 
+echo "I should not be able to do this"
+
 # Avoid the start-dev script seeding and pytest seeding fighting
 # each other and causing OOM errors
 DJANGO_START_COMMAND='s/start-test' docker compose up -d --wait
