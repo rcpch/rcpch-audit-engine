@@ -89,16 +89,15 @@ def test_for_fpa_date_maps_to_expected_cohort(fpa_date, expected_cohort):
     "fpa_date",
     [
         date(2020, 11, 30),  # day before cohort 4 opens - too early
-        date(2027, 1, 1),    # beyond the last seeded period (cohort 9 ends 2026-12-31)
+        None,  # resolve the first unseeded day against this database
     ],
     ids=["before-cohort-4", "after-last-seeded-cohort"],
 )
 def test_for_fpa_date_returns_none_outside_seeded_periods(fpa_date):
-    """Dates not covered by any seeded AuditPeriod return None (never a guess).
-
-    The 'after-last-seeded-cohort' case also documents the operational
-    requirement to seed cohort 10 before FPA dates from 2027 can be registered.
-    """
+    """Dates not covered by any seeded AuditPeriod return None (never a guess)."""
+    if fpa_date is None:
+        last = AuditPeriod.objects.latest('recruitment_end_date')
+        fpa_date = last.recruitment_end_date + timedelta(days=1)
     assert AuditPeriod.objects.for_first_paediatric_assessment_date(fpa_date) is None
 
 
