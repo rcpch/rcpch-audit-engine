@@ -1,0 +1,85 @@
+name: Propose the next recruitment cohort
+on:
+  schedule:
+    - cron: '31 9 5 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: cohort-proposal
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/live' && github.repository == 'rcpch/rcpch-audit-engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      number: ${{ steps.generate.outputs.number }}
+      filename: ${{ steps.generate.outputs.filename }}
+      source: ${{ steps.generate.outputs.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: generate
+        name: Generate and rehearse on disposable PostGIS
+        run: |
+          cp envs/template.env envs/.env
+          docker compose build django
+          docker compose up -d postgis
+          docker compose exec -T postgis sh -c 'until pg_isready -h localhost -U "$POSTGRES_USER"; do sleep 1; done'
+          manage() { docker compose run --rm --no-deps django python manage.py "$@"; }
+          manage migrate --noinput
+          manage propose_cohort
+          file=$(git ls-files --others --exclude-standard -- epilepsy12/migrations/)
+          if [[ -z "$file" ]]; then
+            echo 'No new cohort due.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$file" =~ ^epilepsy12/migrations/[0-9]+_seed_cohort_([0-9]+)\.py$ ]]
+          number=${BASH_REMATCH[1]}
+          manage migrate --noinput
+          echo '### Proposed migration (disposable database only)' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$file" >> "$GITHUB_STEP_SUMMARY"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
+          echo "source=$(base64 -w0 "$file")" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+  propose:
+    needs: preview
+    if: needs.preview.outputs.number != '' && vars.COHORT_PROPOSALS_ENABLED == 'true'
+    environment: cohort-seeding
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open a draft PR without overwriting existing work
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.preview.outputs.number }}
+          FILE: ${{ needs.preview.outputs.filename }}
+          SOURCE: ${{ needs.preview.outputs.source }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ && "$FILE" =~ ^epilepsy12/migrations/[0-9]+_seed_cohort_${NUMBER}\.py$ ]]
+          branch="automation/seed-cohort-$NUMBER"
+          existing=$(gh pr list --base live --head "$branch" --state all --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Review existing proposal: $existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh auth setup-git
+          test "$(git ls-remote origin refs/heads/live | cut -f1)" = "$GITHUB_SHA"
+          test -n "$SOURCE"
+          set -o noclobber
+          echo "$SOURCE" | base64 -d > "$FILE"
+          git add -- "$FILE"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat: seed cohort $NUMBER"
+          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          gh pr create --draft --base live --head "$branch" --title "Seed cohort $NUMBER" \
+            --body 'Refs #1411. Confirm dates, visibility, any manual seed and organisation memberships with the audit team. Require passing PR tests before merge. Deployment applies the migration; verify the new period in Django admin afterwards.'
