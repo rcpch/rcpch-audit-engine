@@ -5,3 +5,10 @@
 .github
 .gitignore
 **/*.env
+.private
+worktrees
+**/.playwright-mcp
+**/.playwright
+**/playwright-report
+**/blob-report
+**/test-results

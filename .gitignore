@@ -94,6 +94,17 @@ ipython_config.py
 /envs/*
 !/envs/template.env
 
+# Local-only private workspace and Git worktrees
+/.private
+/worktrees/
+
+# Browser automation output
+.playwright-mcp/
+.playwright/
+playwright-report/
+blob-report/
+test-results/
+
 # mypy
 .mypy_cache/
 .dmypy.json
