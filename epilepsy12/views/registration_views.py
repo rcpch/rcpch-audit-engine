@@ -1,7 +1,7 @@
 # python
 
 # django imports
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.contrib.auth.decorators import permission_required
 from django.utils import timezone
 from django.contrib.gis.db.models import Q
@@ -271,7 +271,7 @@ def transfer_lead_site(request, can_edit, registration_id, site_id):
     Returns a edit_or_transfer_lead_site partial
     """
     registration = Registration.objects.get(pk=registration_id)
-    site = Site.objects.get(pk=site_id)
+    site = get_object_or_404(Site, case_id=registration.case_id, pk=site_id)
 
     # remove the currently selected organisation from the list - should not be able to
     # transfer to the current organisation
@@ -306,7 +306,7 @@ def transfer_lead_site(request, can_edit, registration_id, site_id):
 @permission_required("epilepsy12.view_registration", raise_exception=True)
 def cancel_lead_site(request, can_edit, registration_id, site_id):
     registration = Registration.objects.get(pk=registration_id)
-    site = Site.objects.get(pk=site_id)
+    site = get_object_or_404(Site, case_id=registration.case_id, pk=site_id)
     organisation_list = Organisation.objects.get_organisation_list()
 
     context = {
@@ -353,7 +353,7 @@ def update_lead_site(request, can_edit, registration_id, site_id, update):
     """
 
     registration = Registration.objects.get(pk=registration_id)
-    previous_lead_site = Site.objects.get(pk=site_id)
+    previous_lead_site = get_object_or_404(Site, case_id=registration.case_id, pk=site_id)
     origin_organisation = previous_lead_site.organisation
 
     if update == "transfer":

@@ -61,6 +61,59 @@ def create_case_with_lead_site(case_factory, organisation):
     return case
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "view, extra",
+    [
+        (view, extra)
+        for centre in (
+            "general_paediatric_centre",
+            "paediatric_neurology_centre",
+            "epilepsy_surgery_centre",
+        )
+        for view, extra in (
+            (f"edit_{centre}", {}),
+            (f"delete_{centre}", {}),
+            (f"update_{centre}_pressed", {"action": "edit"}),
+        )
+    ] + [
+        ("transfer_lead_site", {}),
+        ("cancel_lead_site", {}),
+        ("update_lead_site", {"update": "transfer"}),
+    ],
+)
+def test_site_must_belong_to_case(
+    client, seed_groups_fixture, seed_users_fixture, e12_case_factory, view, extra
+):
+    lead = Organisation.objects.get(ods_code="RGT01")
+    case = create_case_with_lead_site(e12_case_factory, lead)
+    other = create_case_with_lead_site(
+        e12_case_factory, Organisation.objects.get(ods_code="RJZ01")
+    )
+    user = create_test_user_for_organisation(lead)
+    client.force_login(user)
+    twofactor_signin(client, test_user=user)
+
+    if view.endswith("lead_site"):
+        parent = {"registration_id": case.registration.pk}
+        site = Site.objects.get(case=other, site_is_primary_centre_of_epilepsy_care=True)
+    else:
+        parent = {"assessment_id": case.registration.assessment.pk}
+        site = Site.objects.create(
+            case=other, organisation=lead, site_is_actively_involved_in_epilepsy_care=True,
+            site_is_general_paediatric_centre=True,
+        )
+    sites = Site.objects.filter(case__in=[case, other]).order_by("pk")
+    before = list(sites.values())
+    destination = Organisation.objects.get(ods_code="RP401")
+    response = client.post(
+        reverse(view, kwargs={**parent, **extra, "site_id": site.pk}),
+        {view: destination.pk, "transfer_lead_site": destination.pk},
+    )
+    assert response.status_code == 404
+    assert list(sites.values()) == before
+
+
 # General Paediatric Centre Tests
 
 @pytest.mark.django_db

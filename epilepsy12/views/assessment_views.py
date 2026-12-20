@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.contrib.auth.decorators import permission_required
 
@@ -27,6 +28,11 @@ def update_site_model(
     the other where site_is_actively_involved_in_epilepsy_care is True and one/some of the other attributes
     is True. site_is_primary_centre_of_epilepsy_care here is False.
     """
+
+    # Validate the old site before clearing roles or creating a replacement.
+    old_site = None
+    if site_id is not None:
+        old_site = get_object_or_404(Site, case=case, pk=site_id)
 
     if centre_role == "general_paediatric_centre":
         update_fields = {
@@ -144,11 +150,8 @@ def update_site_model(
                 site_is_actively_involved_in_epilepsy_care=True,
             ).update(**update_fields)
 
-    if site_id is not None:
-        # must delete the old record if this is an edit
-        old_site = Site.objects.get(pk=site_id)
-        if old_site.site_is_primary_centre_of_epilepsy_care == False:
-            old_site.delete()
+    if old_site is not None and old_site.site_is_primary_centre_of_epilepsy_care is False:
+        old_site.delete()
 
 
 @login_and_otp_required()
@@ -530,7 +533,7 @@ def update_general_paediatric_centre_pressed(request, can_edit, assessment_id, s
     if action == "cancel":
         general_paediatric_edit_active = False
 
-    selected_site = Site.objects.get(pk=site_id)
+    selected_site = get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
 
     # filter list to include only NHS organisations
     organisation_list = Organisation.objects.get_organisation_list(
@@ -577,7 +580,8 @@ def delete_general_paediatric_centre(request, can_edit, assessment_id, site_id):
     """
     error_message = ""
 
-    associated_site = Site.objects.filter(pk=site_id).get()
+    assessment = Assessment.objects.get(pk=assessment_id)
+    associated_site = get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
 
     if (
         associated_site.site_is_primary_centre_of_epilepsy_care
@@ -593,9 +597,6 @@ def delete_general_paediatric_centre(request, can_edit, assessment_id, site_id):
     else:
         # there are no other associated centres with this record: can delete
         Site.objects.filter(pk=associated_site.pk).delete()
-
-    # refresh all objects and return
-    assessment = Assessment.objects.get(pk=assessment_id)
 
     # filter list to include only NHS organisations
     organisation_list = Organisation.objects.get_organisation_list()
@@ -1014,6 +1015,7 @@ def update_paediatric_neurology_centre_pressed(request, can_edit, assessment_id,
     """
     assessment = Assessment.objects.get(pk=assessment_id)
 
+    get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
     neurology_edit_active = True
     if action == "cancel":
         neurology_edit_active = False
@@ -1061,7 +1063,8 @@ def delete_paediatric_neurology_centre(request, can_edit, assessment_id, site_id
     """
     error_message = ""
 
-    associated_site = Site.objects.filter(pk=site_id).get()
+    assessment = Assessment.objects.get(pk=assessment_id)
+    associated_site = get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
 
     if (
         associated_site.site_is_primary_centre_of_epilepsy_care
@@ -1077,9 +1080,6 @@ def delete_paediatric_neurology_centre(request, can_edit, assessment_id, site_id
     else:
         # there are no other associated centres with this record: can delete
         Site.objects.filter(pk=associated_site.pk).delete()
-
-    # refresh all objects and return
-    assessment = Assessment.objects.get(pk=assessment_id)
 
     # filter list to include only NHS organisations
     organisation_list = Organisation.objects.get_organisation_list()
@@ -1546,6 +1546,7 @@ def update_epilepsy_surgery_centre_pressed(request, can_edit, assessment_id, sit
     """
     assessment = Assessment.objects.get(pk=assessment_id)
 
+    get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
     surgery_edit_active = True
     if action == "cancel":
         surgery_edit_active = False
@@ -1596,7 +1597,8 @@ def delete_epilepsy_surgery_centre(request, can_edit, assessment_id, site_id):
     """
     error_message = ""
 
-    associated_site = Site.objects.filter(pk=site_id).get()
+    assessment = Assessment.objects.get(pk=assessment_id)
+    associated_site = get_object_or_404(Site, case_id=assessment.registration.case_id, pk=site_id)
 
     if (
         associated_site.site_is_primary_centre_of_epilepsy_care
@@ -1612,9 +1614,6 @@ def delete_epilepsy_surgery_centre(request, can_edit, assessment_id, site_id):
     else:
         # there are no other associated centres with this record: can delete
         Site.objects.filter(pk=associated_site.pk).delete()
-
-    # refresh all objects and return
-    assessment = Assessment.objects.get(pk=assessment_id)
 
     # filter list to include only NHS organisations
     organisation_list = Organisation.objects.get_organisation_list()
