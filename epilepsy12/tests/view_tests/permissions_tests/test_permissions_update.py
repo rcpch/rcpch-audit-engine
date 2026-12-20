@@ -1426,7 +1426,9 @@ def test_users_update_episode_forbidden(client, e12_case_factory):
     episode = Episode.objects.create(
         episode_definition="a",
         multiaxial_diagnosis=CASE_FROM_DIFF_ORG.registration.multiaxialdiagnosis,
+        description_keywords=[Keyword.objects.first().keyword],
     )
+    original_keywords = list(episode.description_keywords)
 
     URLS = [
         "seizure_onset_date",
@@ -1458,12 +1460,13 @@ def test_users_update_episode_forbidden(client, e12_case_factory):
 
         for URL in URLS:
             if URL == "delete_description_keyword":
-                response = client.get(
+                # Use the supported method so this tests cross-trust authorisation.
+                response = client.post(
                     reverse(
                         URL,
                         kwargs={
                             "episode_id": episode.id,
-                            "description_keyword_id": Keyword.objects.all().first().id,
+                            "description_keyword_id": 0,
                         },
                     )
                 )
@@ -1480,6 +1483,9 @@ def test_users_update_episode_forbidden(client, e12_case_factory):
             assert (
                 response.status_code == HTTPStatus.FORBIDDEN
             ), f"{test_user.first_name} (from {test_user.organisation_employer}) requested update episode {URL} for  {CASE_FROM_DIFF_ORG} in {DIFF_TRUST_DIFF_ORGANISATION}. Has groups: {test_user.groups.all()} Expected {HTTPStatus.FORBIDDEN} response status code, received {response.status_code}"
+
+        episode.refresh_from_db()
+        assert episode.description_keywords == original_keywords
 
 
 @pytest.mark.django_db
