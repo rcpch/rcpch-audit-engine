@@ -1,6 +1,7 @@
 from operator import itemgetter
 
 from django.contrib.auth.decorators import permission_required
+from django.views.decorators.http import require_POST
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -307,6 +308,7 @@ def edit_episode(request, can_edit, episode_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.delete_episode", raise_exception=True)
 def remove_episode(request, can_edit, episode_id):
@@ -692,6 +694,7 @@ def edit_description(request, can_edit, episode_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.change_episode", raise_exception=True)
 def delete_description_keyword(request, can_edit, episode_id, description_keyword_id):
@@ -1265,6 +1268,7 @@ def edit_syndrome(request, can_edit, syndrome_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.delete_syndrome", raise_exception=True)
 def remove_syndrome(request, can_edit, syndrome_id):
@@ -1466,6 +1470,7 @@ def epilepsy_cause(request, can_edit, multiaxial_diagnosis_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.change_multiaxialdiagnosis", raise_exception=True)
 def delete_epilepsy_cause(request, can_edit, multiaxial_diagnosis_id):
@@ -1678,6 +1683,7 @@ def edit_comorbidity(request, can_edit, comorbidity_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.delete_comorbidity", raise_exception=True)
 def remove_comorbidity(request, can_edit, comorbidity_id):

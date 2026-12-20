@@ -5,6 +5,7 @@ from silk.profiling.profiler import silk_profile
 
 # django imports
 from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseNotAllowed
 from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -902,7 +903,13 @@ def update_case(request, can_edit, organisation_id, case_id):
     )
 
     if request.htmx:
-        if not request.user.has_perm("epilepsy12.delete_case"):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if (
+            request.htmx.trigger_name != "delete"
+            or not can_edit
+            or not request.user.has_perm("epilepsy12.delete_case")
+        ):
             raise PermissionDenied()
         messages.success(request, f"You successfully deleted {case}'s details")
         if hasattr(case, "registration"):
