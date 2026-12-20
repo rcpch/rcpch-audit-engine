@@ -66,6 +66,44 @@ def create_case_with_lead_site(case_factory, organisation):
 # Tests
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("allocate", [True, False])
+def test_lead_destination_must_be_available(
+    client, seed_groups_fixture, seed_users_fixture, e12_case_factory, allocate
+):
+    inactive = Organisation.objects.get(ods_code="RJZ01")
+    Organisation.objects.filter(pk=inactive.pk).update(active=False)
+    invalid_choices = [inactive.pk, "", "invalid"]
+    if allocate:
+        case = e12_case_factory(
+            registration__first_paediatric_assessment_date=date.today(),
+        )
+        user = Epilepsy12User.objects.get(
+            first_name=test_user_rcpch_audit_team_data.role_str
+        )
+        field = "allocate_lead_site"
+        url = reverse(field, kwargs={"registration_id": case.registration.pk})
+    else:
+        origin = Organisation.objects.get(ods_code="RGT01")
+        case = create_case_with_lead_site(e12_case_factory, origin)
+        user = create_test_user_for_organisation(origin)
+        invalid_choices.append(origin.pk)
+        field = "transfer_lead_site"
+        url = reverse("update_lead_site", kwargs={
+            "registration_id": case.registration.pk,
+            "site_id": Site.objects.get(case=case, organisation=origin).pk,
+            "update": "transfer",
+        })
+
+    client.force_login(user)
+    twofactor_signin(client, test_user=user)
+    sites = Site.objects.filter(case=case).order_by("pk")
+    before = list(sites.values())
+    for choice in invalid_choices:
+        assert client.post(url, {field: choice}).status_code == 404
+        assert list(sites.values()) == before
+
+
+@pytest.mark.django_db
 def test_allocate_lead_site_creates_transfer_request(
     client, seed_groups_fixture, seed_users_fixture, e12_case_factory
 ):

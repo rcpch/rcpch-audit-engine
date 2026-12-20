@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_POST
 from django.utils import timezone
 from django.contrib.auth.decorators import permission_required
 
@@ -565,6 +566,7 @@ def update_general_paediatric_centre_pressed(request, can_edit, assessment_id, s
 
 
 @login_and_otp_required()
+@require_POST
 @permission_required("epilepsy12.change_assessment", raise_exception=True)
 @user_may_view_this_child()
 def delete_general_paediatric_centre(request, can_edit, assessment_id, site_id):
@@ -1048,6 +1050,7 @@ def update_paediatric_neurology_centre_pressed(request, can_edit, assessment_id,
 
 
 @login_and_otp_required()
+@require_POST
 @permission_required("epilepsy12.change_assessment", raise_exception=True)
 @user_may_view_this_child()
 def delete_paediatric_neurology_centre(request, can_edit, assessment_id, site_id):
@@ -1582,6 +1585,7 @@ def update_epilepsy_surgery_centre_pressed(request, can_edit, assessment_id, sit
 
 
 @login_and_otp_required()
+@require_POST
 @permission_required("epilepsy12.change_assessment", raise_exception=True)
 @user_may_view_this_child()
 def delete_epilepsy_surgery_centre(request, can_edit, assessment_id, site_id):

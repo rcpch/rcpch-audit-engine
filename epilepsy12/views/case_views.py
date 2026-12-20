@@ -16,6 +16,7 @@ from django.db.models import Prefetch
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.views.generic import ListView
+from django.views.decorators.http import require_POST
 
 # third party imports
 from django_htmx.http import trigger_client_event, HttpResponseClientRedirect
@@ -573,6 +574,7 @@ def case_statistics(request, organisation_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_transfer_epilepsy12_lead_centre", raise_exception=True
@@ -721,6 +723,7 @@ def transfer_response(request, can_edit, organisation_id, case_id, organisation_
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.change_case",
@@ -986,6 +989,7 @@ def unknown_postcode(request, organisation_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_opt_out_child_from_inclusion_in_audit", raise_exception=True
@@ -1073,6 +1077,7 @@ def consent(request, can_edit, case_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_consent_to_audit_participation", raise_exception=True

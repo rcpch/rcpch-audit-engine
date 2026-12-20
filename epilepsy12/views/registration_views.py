@@ -2,6 +2,10 @@
 
 # django imports
 from django.shortcuts import get_object_or_404, render
+from django.core.exceptions import ValidationError
+from django.forms import ModelChoiceField
+from django.http import Http404
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import permission_required
 from django.utils import timezone
 from django.contrib.gis.db.models import Q
@@ -178,7 +182,17 @@ Lead site allocation, deletion, updating and transfer
 """
 
 
+def _lead_destination(value, *, exclude_pk=None):
+    """Accept only organisations offered by the lead centre selector."""
+    choices = Organisation.objects.get_organisation_list(exclude_pk=exclude_pk)
+    try:
+        return ModelChoiceField(queryset=choices).clean(value)
+    except ValidationError as exc:
+        raise Http404 from exc
+
+
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.can_edit_epilepsy12_lead_centre", raise_exception=True)
 def allocate_lead_site(request, can_edit, registration_id):
@@ -187,7 +201,7 @@ def allocate_lead_site(request, can_edit, registration_id):
     """
     registration = Registration.objects.get(pk=registration_id)
     organisation_id = request.POST.get("allocate_lead_site")
-    selected_organisation = Organisation.objects.get(pk=organisation_id)
+    selected_organisation = _lead_destination(organisation_id)
 
     # test if site exists
     if Site.objects.filter(
@@ -331,6 +345,7 @@ def cancel_lead_site(request, can_edit, registration_id, site_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_transfer_epilepsy12_lead_centre", raise_exception=True
@@ -358,7 +373,9 @@ def update_lead_site(request, can_edit, registration_id, site_id, update):
 
     if update == "transfer":
         new_organisation_id = request.POST.get("transfer_lead_site")
-        new_organisation = Organisation.objects.get(pk=new_organisation_id)
+        new_organisation = _lead_destination(
+            new_organisation_id, exclude_pk=origin_organisation.pk
+        )
 
         # create new record in Site table for child against new centre, or update existing record if
         # organisation already involved in child's care
