@@ -2,6 +2,7 @@ from collections.abc import Iterable
 import decimal
 
 from django.contrib import messages
+from django.core.validators import EMPTY_VALUES
 from django.shortcuts import render, redirect
 from django.forms import model_to_dict
 
@@ -196,7 +197,8 @@ def get_submission_form(submission, last_submission):
         if not field.name in fields_not_to_copy_from_last_year:
             field_value = getattr(submission, field.name) if submission else None
             
-            if not field_value and last_submission:
+            # Zero is a valid answer for staffing levels and percentages.
+            if field_value in EMPTY_VALUES and last_submission:
                 field_value = getattr(last_submission, field.name)
 
             data[field.name] = field_value
