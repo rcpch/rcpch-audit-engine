@@ -3,9 +3,23 @@
 <div class="ui rcpch container main_content">
     {% if submission_period.is_open %}
         <h2 class="org-audit-header">Organisational Audit {{submission_period.year}} - {{group_name}}</h2>
-        <form class="ui rcpch form" method="POST" hx-post="{{ request.path }}" hx-trigger="input delay:0.5s,submit"  hx-swap="innerHTML focus-scroll:true">
+        <form id="organisational-audit" class="ui rcpch form" method="POST" hx-post="{{ request.path }}" hx-trigger="input delay:0.5s,submit" hx-swap="innerHTML focus-scroll:true">
             {% include 'epilepsy12/partials/organisational_audit_form.html' %}
         </form>
+        <script>
+            (() => {
+                const form = document.getElementById("organisational-audit");
+                // HTMX serialises requests for this form. Keep newer edits in the
+                // DOM until the next request has read them, even during the debounce.
+                let pending = false;
+                form.addEventListener("input", () => { pending = true; });
+                form.addEventListener("submit", () => { pending = true; });
+                form.addEventListener("htmx:beforeRequest", () => { pending = false; });
+                form.addEventListener("htmx:beforeSwap", event => {
+                    if (pending) event.detail.shouldSwap = false;
+                });
+            })();
+        </script>
     {% else %}
         <h2 class="org-audit-header">Organisational Audit - {{group_name}}</h2>
         <div class="ui rcpch_info icon message">
