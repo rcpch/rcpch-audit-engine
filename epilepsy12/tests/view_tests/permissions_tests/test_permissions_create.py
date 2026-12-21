@@ -96,6 +96,7 @@ from datetime import date
 from unittest.mock import patch
 
 # django imports
+from django.test import Client
 from django.urls import reverse
 
 # E12 Imports
@@ -941,25 +942,57 @@ def test_lead_clinicians_can_confirm_eligibility(client, seed_groups_fixture, se
     # Enable 2FA
     twofactor_signin(client, lead_clinician)
     
-    # Access the register endpoint (GET request creates Registration)
-    response = client.get(
-        reverse("register", kwargs={"case_id": case.id})
-    )
-    
-    # Assert successful response
-    assert response.status_code == HTTPStatus.OK, \
-        f"Lead clinician should be able to access register page. Expected {HTTPStatus.OK}, received {response.status_code}"
-    
-    # Verify Registration was created
-    assert Registration.objects.filter(case=case).exists(), \
-        "Registration should be created when lead clinician accesses register endpoint"
-    
-    registration = Registration.objects.get(case=case)
-    
-    # Confirm eligibility - this was crashing in https://github.com/rcpch/rcpch-audit-engine/issues/1373
-    response = client.get(
-        reverse("register", kwargs={"case_id": case.id})
-    )
+    start = reverse("start_registration", kwargs={"case_id": case.pk})
+    page = reverse("register", kwargs={"case_id": case.pk})
+    progress_count = AuditProgress.objects.count()
+    kpi_count = KPI.objects.count()
+    assert client.get(page).status_code == HTTPStatus.NOT_FOUND
+    assert client.get(start).status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert not Registration.objects.filter(case=case).exists()
+    assert AuditProgress.objects.count() == progress_count
+    assert KPI.objects.count() == kpi_count
 
-    assert response.status_code == HTTPStatus.OK, \
-        f"Lead clinician should be able to confirm eligibility. Expected {HTTPStatus.OK}, received {response.status_code}"
+    for view in ("cases", "case_filter_list"):
+        listing = client.get(
+            reverse(view, kwargs={"organisation_id": TEST_USER_ORGANISATION.pk}),
+            {"cohort": "all_children"},
+        )
+        assert f'method="post" action="{start}"' in listing.content.decode()
+
+    for _ in range(2):
+        response = client.post(start)
+        assert response.status_code == HTTPStatus.FOUND
+        assert response.url == page
+
+    registration = Registration.objects.get(case=case)
+    assert registration.kpi.organisation == TEST_USER_ORGANISATION
+    assert AuditProgress.objects.count() == progress_count + 1
+    assert KPI.objects.count() == kpi_count + 1
+    with patch(
+        "epilepsy12.common_view_functions.recalculate_form_generate_response.calculate_kpis"
+    ) as calculate:
+        assert client.get(page).status_code == HTTPStatus.OK
+        calculate.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reason", ["view_only", "locked", "other_trust", "missing_csrf"])
+def test_registration_creation_denied(reason, seed_users_fixture, e12_case_factory):
+    client = Client(enforce_csrf_checks=reason == "missing_csrf")
+    role = (
+        test_user_audit_centre_administrator_data
+        if reason == "view_only"
+        else test_user_audit_centre_lead_clinician_data
+    )
+    user = Epilepsy12User.objects.get(first_name=role.role_str)
+    org = Organisation.objects.get(ods_code="RGT01" if reason == "other_trust" else "RP401")
+    case = e12_case_factory(
+        organisations__organisation=org, registration=None, locked=reason == "locked"
+    )
+    client.force_login(user)
+    twofactor_signin(client, user)
+    counts = (AuditProgress.objects.count(), KPI.objects.count())
+    response = client.post(reverse("start_registration", kwargs={"case_id": case.pk}))
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    assert not Registration.objects.filter(case=case).exists()
+    assert (AuditProgress.objects.count(), KPI.objects.count()) == counts

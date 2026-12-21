@@ -1,8 +1,10 @@
 # python
 
 # django imports
-from django.shortcuts import get_object_or_404, render
-from django.views.decorators.http import require_POST
+from django.shortcuts import get_object_or_404, redirect, render
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.views.decorators.http import require_POST, require_safe
 from django.contrib.auth.decorators import permission_required
 from django.utils import timezone
 from django.contrib.gis.db.models import Q
@@ -29,6 +31,7 @@ from ..common_view_functions.centre_selection import selected_centre
 from ..common_view_functions import (
     validate_and_update_model,
     recalculate_form_generate_response,
+    update_audit_progress,
 )
 from ..decorator import (
     user_may_view_this_child, 
@@ -42,17 +45,25 @@ from ..general_functions import (
 
 
 @login_and_otp_required()
-@permission_required("epilepsy12.view_registration", raise_exception=True)
+@require_POST
+@permission_required(
+    ("epilepsy12.view_registration", "epilepsy12.add_registration"), raise_exception=True
+)
 @user_may_view_this_child()
-def register(request, can_edit, case_id):
-    """
-    Called on registration form page load. If first time, creates new Registration object KPI object and
-    AuditProgress object. Creates a new Site with selected organisation and associates with this case.
-    Returns register.html template.
-    """
-    case = Case.objects.get(pk=case_id)
+@transaction.atomic
+def start_registration(request, can_edit, case_id):
+    """Serialise repeat clicks before creating the three linked records."""
+    case = get_object_or_404(Case.objects.select_for_update(), pk=case_id)
+    if case.locked:
+        raise PermissionDenied()
 
     if not Registration.objects.filter(case=case).exists():
+        lead_organisation = get_object_or_404(
+            Site,
+            case=case,
+            site_is_primary_centre_of_epilepsy_care=True,
+            site_is_actively_involved_in_epilepsy_care=True,
+        )
         audit_progress = AuditProgress.objects.create(
             registration_complete=False,
             first_paediatric_assessment_complete=False,
@@ -76,12 +87,6 @@ def register(request, can_edit, case_id):
             management_total_expected_fields=0,
             management_total_completed_fields=0,
         )
-        lead_organisation = Site.objects.filter(
-            case=case,
-            site_is_primary_centre_of_epilepsy_care=True,
-            site_is_actively_involved_in_epilepsy_care=True,
-        ).get()
-
         kpi = KPI.objects.create(
             organisation=lead_organisation.organisation,
             paediatrician_with_expertise_in_epilepsies=0,
@@ -110,8 +115,18 @@ def register(request, can_edit, case_id):
             case=case, audit_progress=audit_progress, kpi=kpi
         )
 
-    else:
-        registration = Registration.objects.filter(case=case).get()
+        update_audit_progress(registration)
+
+    return redirect("register", case_id=case.pk)
+
+
+@login_and_otp_required()
+@require_safe
+@permission_required("epilepsy12.view_registration", raise_exception=True)
+@user_may_view_this_child()
+def register(request, can_edit, case_id):
+    registration = get_object_or_404(Registration, case_id=case_id)
+    case = registration.case
 
     organisation_list = Organisation.objects.get_organisation_list()
 
@@ -160,16 +175,7 @@ def register(request, can_edit, case_id):
         "can_edit": can_edit and request.user.has_perm("epilepsy12.change_registration"),
     }
 
-    template_name = "epilepsy12/register.html"
-
-    response = recalculate_form_generate_response(
-        model_instance=registration,
-        request=request,
-        context=context,
-        template=template_name,
-    )
-
-    return response
+    return render(request, "epilepsy12/register.html", context)
 
 
 # HTMX endpoints
