@@ -110,6 +110,66 @@ from epilepsy12.tests.view_tests.permissions_tests.perm_tests_utils import (
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("view", ["delete_epilepsy12_user", "edit_epilepsy12_user"])
+@pytest.mark.parametrize("active", [True, False])
+def test_national_account_status_requires_national_management(
+    client, seed_groups_fixture, seed_users_fixture, view, active
+):
+    organisation = Organisation.objects.get(ods_code="RP401")
+    target = E12UserFactory(
+        role=test_user_rcpch_audit_team_data.role,
+        is_active=active,
+        employer_organisations=[organisation],
+    )
+    url = reverse(view, kwargs={
+        "organisation_id": organisation.pk,
+        "epilepsy12_user_id": target.pk,
+    })
+    for actor, allowed in (
+        (test_user_audit_centre_lead_clinician_data, False),
+        (test_user_rcpch_audit_team_data, True),
+    ):
+        user = Epilepsy12User.objects.get(first_name=actor.role_str)
+        user.set_organisation_employer(organisation, is_primary=True)
+        client.force_login(user)
+        twofactor_signin(client, user)
+        if view == "delete_epilepsy12_user":
+            assert client.get(url).status_code == HTTPStatus.METHOD_NOT_ALLOWED
+        response = client.post(url, {"delete": "1"})
+        target.refresh_from_db()
+        if allowed:
+            assert response.status_code in (HTTPStatus.OK, HTTPStatus.FOUND)
+            assert target.is_active is not active
+        else:
+            assert response.status_code == HTTPStatus.FORBIDDEN
+            assert target.is_active is active
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("view", ["delete_epilepsy12_user", "edit_epilepsy12_user"])
+def test_audit_team_cannot_disable_superuser(
+    client, seed_groups_fixture, seed_users_fixture, view
+):
+    organisation = Organisation.objects.get(ods_code="RP401")
+    target = E12UserFactory(
+        role=test_user_rcpch_audit_team_data.role,
+        is_superuser=True,
+        is_active=True,
+        employer_organisations=[organisation],
+    )
+    user = Epilepsy12User.objects.get(first_name=test_user_rcpch_audit_team_data.role_str)
+    client.force_login(user)
+    twofactor_signin(client, user)
+    url = reverse(view, kwargs={
+        "organisation_id": organisation.pk,
+        "epilepsy12_user_id": target.pk,
+    })
+    assert client.post(url, {"delete": "1"}).status_code == HTTPStatus.FORBIDDEN
+    target.refresh_from_db()
+    assert target.is_active
+
+
+@pytest.mark.django_db
 def test_user_deactivate_success(
     client,
     seed_groups_fixture,
@@ -265,7 +325,7 @@ def test_user_deactivate_forbidden(
                 },
             )
 
-            response = client.get(url)
+            response = client.post(url)
 
             assert (
                 response.status_code == HTTPStatus.FORBIDDEN
@@ -289,7 +349,7 @@ def test_user_deactivate_forbidden(
                 },
             )
 
-            response = client.get(url)
+            response = client.post(url)
 
             assert (
                 response.status_code == HTTPStatus.FORBIDDEN

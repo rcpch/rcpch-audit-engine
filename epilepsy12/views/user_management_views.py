@@ -3,6 +3,7 @@ import logging
 
 # Django
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import permission_required
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -69,6 +70,7 @@ from ..constants import (
     RCPCH_AUDIT_TEAM_ROLES,
     AUDIT_CENTRE_ROLES,
     PERM_ACCESS_ALL_ORGANISATIONS,
+    PERM_MANAGE_RCPCH_AUDIT_TEAM_USERS,
 )
 
 logger = logging.getLogger(__name__)
@@ -469,6 +471,24 @@ def create_epilepsy12_user(request, organisation_id, user_type):
     )
 
 
+def _toggle_user_status(request, target):
+    """Keep the user table and edit form subject to the same permissions."""
+    if not request.user.has_perm("epilepsy12.delete_epilepsy12user"):
+        raise PermissionDenied()
+    if target.is_superuser and not request.user.is_superuser:
+        raise PermissionDenied()
+    if not match_in_choice_key(AUDIT_CENTRE_ROLES, target.role) and not request.user.has_perm(
+        PERM_MANAGE_RCPCH_AUDIT_TEAM_USERS
+    ):
+        raise PermissionDenied()
+
+    # Keep the account for attribution of historical changes (#813).
+    target.is_active = not target.is_active
+    target.save(update_fields=["is_active"])
+    status = "reactivated" if target.is_active else "deactivated"
+    messages.success(request, f"{target.email} successfully {status}.")
+
+
 @login_and_otp_required()
 @user_may_view_this_organisation()
 @user_can_access_user()
@@ -491,6 +511,8 @@ def edit_epilepsy12_user(request, organisation_id, epilepsy12_user_id):
         user_type = "organisation-staff"
     elif match_in_choice_key(RCPCH_AUDIT_TEAM_ROLES, epilepsy12_user_to_edit.role):
         user_type = "rcpch-staff"
+    else:
+        raise PermissionDenied()
     if can_edit:
         # EMAIL INPUT FIELD IS DISABLED SO WILL NOT BE INCLUDED IN REQUEST.POST -> ADD IN MANUALLY
         if request.POST:
@@ -508,15 +530,7 @@ def edit_epilepsy12_user(request, organisation_id, epilepsy12_user_id):
 
     if request.method == "POST":
         if "delete" in request.POST:
-            # This call back from the user form, not the table.
-            # Rather than delete user, instead set is_active to False as prevents cascade delete error for any cases/registrations
-            # updated by this user (see issue #813)
-            epilepsy12_user_to_edit.is_active = not epilepsy12_user_to_edit.is_active
-            epilepsy12_user_to_edit.save(update_fields=["is_active"])
-            messages.success(
-                request,
-                f"{epilepsy12_user_to_edit.email} successfully {'deactivated' if not epilepsy12_user_to_edit.is_active else 'reactivated'}.",
-            )
+            _toggle_user_status(request, epilepsy12_user_to_edit)
             redirect_url = reverse(
                 "epilepsy12_user_list", kwargs={"organisation_id": organisation_id}
             )
@@ -606,36 +620,14 @@ def edit_epilepsy12_user(request, organisation_id, epilepsy12_user_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_organisation()
 @user_can_access_user()
 @permission_required("epilepsy12.delete_epilepsy12user", raise_exception=True)
 def delete_epilepsy12_user(request, organisation_id, epilepsy12_user_id):
-    """
-    HTMX callback from epilepsy12user table
-    Sets user is_active flag to False
-    """
-    try:
-        # This call back from the table, not the form
-        # rather than delete user, instead set is_active to False as prevents cascade delete error for any cases/registrations
-        # updated by this user (see issue #813)
-        epilepsy12_user_to_edit = Epilepsy12User.objects.get(pk=epilepsy12_user_id)
-        if epilepsy12_user_to_edit:
-            epilepsy12_user_to_edit.is_active = not epilepsy12_user_to_edit.is_active
-            epilepsy12_user_to_edit.save(update_fields=["is_active"])
-            messages.success(
-                request,
-                f"{epilepsy12_user_to_edit.email} successfully {'deactivated' if not epilepsy12_user_to_edit.is_active else 'reactivated'}.",
-            )
-        else:
-            raise ValueError("User not found. Please refresh the page and try again.")
-    except Epilepsy12User.DoesNotExist:
-        messages.error(
-            request,
-            "Delete User Unsuccessful: User does not exist. Please refresh the page and try again.",
-        )
-
-    except ValueError as error:
-        messages.error(request, f"Delete User Unsuccessful: {error}")
+    """HTMX status toggle from the user table."""
+    target = get_object_or_404(Epilepsy12User, pk=epilepsy12_user_id)
+    _toggle_user_status(request, target)
 
     return HttpResponseClientRedirect(
         reverse(

@@ -2,6 +2,7 @@ from dateutil import relativedelta
 from datetime import date
 from django.utils import timezone
 from django.contrib.auth.decorators import permission_required
+from django.views.decorators.http import require_POST
 
 from epilepsy12.models import (
     Management,
@@ -189,6 +190,7 @@ def add_antiepilepsy_medicine(request, can_edit, management_id, is_rescue_medici
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required("epilepsy12.delete_antiepilepsymedicine", raise_exception=True)
 def remove_antiepilepsy_medicine(request, can_edit, antiepilepsy_medicine_id):
