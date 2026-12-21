@@ -2,13 +2,59 @@ import csv
 import io
 
 import pytest
+from django.urls import reverse
 
+from epilepsy12.constants import AUDIT_CENTRE_LEAD_CLINICIAN
 from epilepsy12.models import (
+    Epilepsy12User,
     Organisation,
     OrganisationalAuditSubmission,
     OrganisationalAuditSubmissionPeriod,
 )
 from epilepsy12.organisational_audit import export_submission_period_as_csv
+from epilepsy12.tests.view_tests.permissions_tests.perm_tests_utils import twofactor_signin
+
+
+@pytest.mark.django_db
+def test_zero_answers_survive_refresh_and_next_save(client, seed_users_fixture):
+    org = Organisation.objects.get(ods_code="RP401")
+    user = Epilepsy12User.objects.filter(role=AUDIT_CENTRE_LEAD_CLINICIAN).first()
+    user.set_organisation_employer(org, is_primary=True)
+    client.force_login(user)
+    twofactor_signin(client, user)
+    url = reverse("organisational_audit_trust", kwargs={"id": org.trust_id})
+    previous = OrganisationalAuditSubmissionPeriod.objects.create(year=2025, is_open=False)
+    current = OrganisationalAuditSubmissionPeriod.objects.create(year=2026, is_open=True)
+    OrganisationalAuditSubmission.objects.create(
+        submission_period=previous,
+        trust=org.trust,
+        submitted=True,
+        S01WTEConsultantsEpilepsy=2,
+        S06ServiceForEpilepsyBothAdultAndPaed="Y",
+        S06PercentageOfYoungPeopleTransferred=75,
+    )
+    initial = client.get(url).context["form"]
+    assert initial["S01WTEConsultantsEpilepsy"].value() == 2
+    assert initial["S06PercentageOfYoungPeopleTransferred"].value() == 75
+
+    answers = {
+        "S01WTEConsultantsEpilepsy": "0",
+        "S06ServiceForEpilepsyBothAdultAndPaed": "Y",
+        "S06PercentageOfYoungPeopleTransferred": "0",
+    }
+    assert client.post(url, answers).status_code == 200
+    refreshed = client.get(url).context["form"]
+    assert refreshed["S01WTEConsultantsEpilepsy"].value() == 0
+    assert refreshed["S06PercentageOfYoungPeopleTransferred"].value() == 0
+
+    next_save = {name: refreshed[name].value() for name in answers}
+    next_save["S04LeadECG"] = "N"
+    assert client.post(url, next_save).status_code == 200
+    saved = OrganisationalAuditSubmission.objects.get(submission_period=current, trust=org.trust)
+    assert saved.S01WTEConsultantsEpilepsy == 0
+    assert saved.S06PercentageOfYoungPeopleTransferred == 0
+    assert saved.S04LeadECG == "N"
+    assert not saved.submitted
 
 
 @pytest.mark.django_db
