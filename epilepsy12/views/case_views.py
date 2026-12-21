@@ -5,6 +5,7 @@ from silk.profiling.profiler import silk_profile
 
 # django imports
 from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseNotAllowed
 from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,6 +17,7 @@ from django.db.models import Prefetch
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.views.generic import ListView
+from django.views.decorators.http import require_POST
 
 # third party imports
 from django_htmx.http import trigger_client_event, HttpResponseClientRedirect
@@ -573,6 +575,7 @@ def case_statistics(request, organisation_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_transfer_epilepsy12_lead_centre", raise_exception=True
@@ -721,6 +724,7 @@ def transfer_response(request, can_edit, organisation_id, case_id, organisation_
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.change_case",
@@ -899,7 +903,13 @@ def update_case(request, can_edit, organisation_id, case_id):
     )
 
     if request.htmx:
-        if not request.user.has_perm("epilepsy12.delete_case"):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if (
+            request.htmx.trigger_name != "delete"
+            or not can_edit
+            or not request.user.has_perm("epilepsy12.delete_case")
+        ):
             raise PermissionDenied()
         messages.success(request, f"You successfully deleted {case}'s details")
         if hasattr(case, "registration"):
@@ -986,6 +996,7 @@ def unknown_postcode(request, organisation_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_opt_out_child_from_inclusion_in_audit", raise_exception=True
@@ -1073,6 +1084,7 @@ def consent(request, can_edit, case_id):
 
 
 @login_and_otp_required()
+@require_POST
 @user_may_view_this_child()
 @permission_required(
     "epilepsy12.can_consent_to_audit_participation", raise_exception=True
