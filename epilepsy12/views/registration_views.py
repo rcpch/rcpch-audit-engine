@@ -2,9 +2,6 @@
 
 # django imports
 from django.shortcuts import get_object_or_404, render
-from django.core.exceptions import ValidationError
-from django.forms import ModelChoiceField
-from django.http import Http404
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import permission_required
 from django.utils import timezone
@@ -28,6 +25,7 @@ from ..models import (
     KPI,
     Epilepsy12User,
 )
+from ..common_view_functions.centre_selection import selected_centre
 from ..common_view_functions import (
     validate_and_update_model,
     recalculate_form_generate_response,
@@ -182,15 +180,6 @@ Lead site allocation, deletion, updating and transfer
 """
 
 
-def _lead_destination(value, *, exclude_pk=None):
-    """Accept only organisations offered by the lead centre selector."""
-    choices = Organisation.objects.get_organisation_list(exclude_pk=exclude_pk)
-    try:
-        return ModelChoiceField(queryset=choices).clean(value)
-    except ValidationError as exc:
-        raise Http404 from exc
-
-
 @login_and_otp_required()
 @require_POST
 @user_may_view_this_child()
@@ -201,7 +190,7 @@ def allocate_lead_site(request, can_edit, registration_id):
     """
     registration = Registration.objects.get(pk=registration_id)
     organisation_id = request.POST.get("allocate_lead_site")
-    selected_organisation = _lead_destination(organisation_id)
+    selected_organisation = selected_centre(organisation_id)
 
     # test if site exists
     if Site.objects.filter(
@@ -373,7 +362,7 @@ def update_lead_site(request, can_edit, registration_id, site_id, update):
 
     if update == "transfer":
         new_organisation_id = request.POST.get("transfer_lead_site")
-        new_organisation = _lead_destination(
+        new_organisation = selected_centre(
             new_organisation_id, exclude_pk=origin_organisation.pk
         )
 
