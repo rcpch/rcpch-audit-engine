@@ -9,7 +9,6 @@ hx_target: the id of the html element to be replaced
 hx_default_text: placeholder text for the search select dropdown
 hx_post: url to post to
 organisation_list: a filtered list of organisations
-test_positive: currently selected organisation id
 enabled: boolean
 hx_cancel: the url target on cancel pressed
 hx_confirm: if present, the text to confirm continue
@@ -25,15 +24,16 @@ hx_confirm: if present, the text to confirm continue
         {% endif %}
 
         <i class="dropdown icon"></i>
-        <input type="hidden" 
-            hx-post="{{hx_post}}"
-            hx-target="{{hx_target}}"
-            hx-swap="{{hx_swap}}"
-            hx-trigger="{{hx_trigger}}"
+        {% comment %}Only the button submits a new selection. A site's ID is not an organisation ID.{% endcomment %}
+        <input type="hidden"
             name='{{hx_name}}'
-            value="{{test_positive}}"
+            value=""
             _="init js $('.ui.rcpch_light_blue.search.selection.dropdown').dropdown(); end
-            on change remove .disabled from #{{hx_name}}_button"
+            {% if enabled %}on change if my value
+                remove @disabled from #{{hx_name}}_button
+            else
+                add @disabled to #{{hx_name}}_button
+            end{% endif %}"
         >
         
         <div class="default text">{{hx_default_text}}</div>
@@ -55,7 +55,9 @@ hx_confirm: if present, the text to confirm continue
         <div class='ui buttons'>
             <button
                 id="{{hx_name}}_button"
-                class="ui rcpch_primary disabled button"
+                class="ui rcpch_primary button"
+                type="button"
+                disabled
                 hx-post="{{hx_post}}"
                 hx-target="{{hx_target}}"
                 hx-swap="innerHTML"

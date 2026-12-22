@@ -114,6 +114,43 @@ def test_site_must_belong_to_case(
     assert list(sites.values()) == before
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "centre",
+    ["general_paediatric_centre", "paediatric_neurology_centre", "epilepsy_surgery_centre"],
+)
+@pytest.mark.parametrize("edit", [False, True])
+def test_centre_requires_active_organisation(
+    client, seed_groups_fixture, seed_users_fixture, e12_case_factory, centre, edit
+):
+    lead = Organisation.objects.get(ods_code="RGT01")
+    case = create_case_with_lead_site(e12_case_factory, lead)
+    user = create_test_user_for_organisation(lead)
+    client.force_login(user)
+    twofactor_signin(client, test_user=user)
+    inactive = Organisation.objects.get(ods_code="RJZ01")
+    Organisation.objects.filter(pk=inactive.pk).update(active=False)
+    view = f"edit_{centre}" if edit else centre
+    kwargs = {"assessment_id": case.registration.assessment.pk}
+    sites = Site.objects.filter(case=case).order_by("pk")
+    if edit:
+        role = "childrens_" + centre if centre == "epilepsy_surgery_centre" else centre
+        kwargs["site_id"] = Site.objects.create(
+            case=case,
+            organisation=Organisation.objects.get(ods_code="RP401"),
+            site_is_actively_involved_in_epilepsy_care=True,
+            **{f"site_is_{role}": True},
+        ).pk
+    url = reverse(view, kwargs=kwargs)
+    before = list(sites.values())
+    history_count = Site.history.filter(case_id=case.pk).count()
+    for value in ("None", "", None, "invalid", 10**23, inactive.pk, -1):
+        response = client.post(url, {} if value is None else {view: value})
+        assert response.status_code == 404
+        assert list(sites.values()) == before
+        assert Site.history.filter(case_id=case.pk).count() == history_count
+
+
 # General Paediatric Centre Tests
 
 @pytest.mark.django_db

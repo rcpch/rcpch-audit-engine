@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.contrib.auth.decorators import permission_required
 
 from ..models import Registration, Assessment, Case, Organisation, Site
+from ..common_view_functions.centre_selection import selected_centre
 from ..common_view_functions import (
     validate_and_update_model,
     recalculate_form_generate_response,
@@ -423,9 +424,7 @@ def general_paediatric_centre(request, can_edit, assessment_id):
     consultant_paediatrician partial which is its parent
     """
 
-    general_paediatric_centre = Organisation.objects.get(
-        pk=request.POST.get("general_paediatric_centre")
-    )
+    general_paediatric_centre = selected_centre(request.POST.get("general_paediatric_centre"))
     assessment = Assessment.objects.get(pk=assessment_id)
 
     update_site_model(
@@ -473,9 +472,7 @@ def edit_general_paediatric_centre(request, can_edit, assessment_id, site_id):
     It updates the Site object and returns the same partial template.
     """
 
-    general_paediatric_centre = Organisation.objects.get(
-        pk=request.POST.get("edit_general_paediatric_centre")
-    )
+    general_paediatric_centre = selected_centre(request.POST.get("edit_general_paediatric_centre"))
 
     assessment = Assessment.objects.get(pk=assessment_id)
 
@@ -916,9 +913,7 @@ def paediatric_neurology_centre(request, can_edit, assessment_id):
     assessment_id passed to organisation_list partial from
     epilepsy_surgery partial which is its parent
     """
-    paediatric_neurology_centre = Organisation.objects.get(
-        pk=request.POST.get("paediatric_neurology_centre")
-    )
+    paediatric_neurology_centre = selected_centre(request.POST.get("paediatric_neurology_centre"))
     assessment = Assessment.objects.get(pk=assessment_id)
 
     update_site_model(
@@ -963,9 +958,7 @@ def edit_paediatric_neurology_centre(request, can_edit, assessment_id, site_id):
     HTMX call back from epilepsy_surgery partial template. This is a POST request on button click.
     It updates the Site object and returns the same partial template.
     """
-    paediatric_neurology_centre = Organisation.objects.get(
-        pk=request.POST.get("edit_paediatric_neurology_centre")
-    )
+    paediatric_neurology_centre = selected_centre(request.POST.get("edit_paediatric_neurology_centre"))
 
     assessment = Assessment.objects.get(pk=assessment_id)
 
@@ -1442,9 +1435,7 @@ def epilepsy_surgery_centre(request, can_edit, assessment_id):
     assessment_id passed to organisation_list partial from
     epilepsy_surgery partial which is its parent
     """
-    epilepsy_surgery_centre = Organisation.objects.get(
-        pk=request.POST.get("epilepsy_surgery_centre")
-    )
+    epilepsy_surgery_centre = selected_centre(request.POST.get("epilepsy_surgery_centre"))
     assessment = Assessment.objects.get(pk=assessment_id)
 
     update_site_model(
@@ -1494,9 +1485,7 @@ def edit_epilepsy_surgery_centre(request, can_edit, assessment_id, site_id):
     It updates the Site object with the new centre and returns
     the same partial template.
     """
-    epilepsy_surgery_centre = Organisation.objects.get(
-        pk=request.POST.get("edit_epilepsy_surgery_centre")
-    )
+    epilepsy_surgery_centre = selected_centre(request.POST.get("edit_epilepsy_surgery_centre"))
 
     assessment = Assessment.objects.get(pk=assessment_id)
 
