@@ -131,6 +131,11 @@
           <td>{% if case.registration.audit_period.cohort_number is not None %}{{ case.registration.audit_period.cohort_number }}{% endif %}</td>
           <td>{% if case.registration.days_remaining_before_submission is not None %}{{ case.registration.days_remaining_before_submission }}{% endif %}</td>
           <td class='two wide'>
+            {% if not case.registration and not case.locked and perms.epilepsy12.add_registration %}
+              <form id="start-registration-{{ case.pk }}" method="post" action="{% url 'start_registration' case.pk %}">
+                {% csrf_token %}
+              </form>
+            {% endif %}
             <div class='ui buttons'>
               <button
                 {% if case.editable or perms.epilepsy12.can_edit_case_outside_audit_period %}
@@ -154,7 +159,13 @@
                   {% endif %}
                   class="ui rcpch_dark_purple button"
                   tabindexed="2"
-                  onclick="location.href='{% url 'register'  case.id %}'"
+                  {% if case.registration %}
+                    onclick="location.href='{% url 'register' case.id %}'"
+                  {% elif not case.locked and perms.epilepsy12.add_registration %}
+                    type="submit" form="start-registration-{{ case.pk }}"
+                  {% else %}
+                    disabled
+                  {% endif %}
                 >Audit</button>
             </div>
 

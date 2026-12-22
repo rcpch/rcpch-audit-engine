@@ -550,12 +550,19 @@
                                             <i class="chart bar icon"></i>
                                         </a>
                                     </span>
-                                    {% else %}
+                                    {% elif case.registration %}
                                     <span class="data-tooltip" data-tooltip="Register Child" data-position="top center">
                                         <a href="{% url 'register' case_id=case.id %}" class="ui rcpch_purple button">
                                             <i class="plus icon"></i>
                                         </a>
                                     </span>
+                                    {% elif not case.locked and perms.epilepsy12.add_registration %}
+                                    <form method="post" action="{% url 'start_registration' case.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="ui rcpch_purple button" aria-label="Register Child" data-tooltip="Register Child">
+                                            <i class="plus icon"></i>
+                                        </button>
+                                    </form>
                                     {% endif %}
                                 </div>
                             </td>

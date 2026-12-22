@@ -159,6 +159,7 @@ case_patterns = [
         name="unknown_postcode",
     ),
     path("case/<int:case_id>/register", register, name="register"),
+    path("case/<int:case_id>/register/start", start_registration, name="start_registration"),
     path(
         "case/<int:case_id>/case_performance_summary",
         view=case_performance_summary,
