@@ -1,6 +1,29 @@
-# agents.md — RCPCH Audit Engine: Agent Orientation
+# Epilepsy12 agent instructions
 
-> This file is intended as a growing reference for AI agents and developers working on this codebase. It will be expanded over time to cover each major area of the project.
+Epilepsy12 is a national clinical audit for England and Wales. Its Django application records and reports audit data for secondary use. It does not guide individual patient treatment.
+
+## Read first
+
+1. Read the [README](README.md) and [near-term roadmap](spec/roadmap.md). Follow the submission window there before planning any release.
+2. Read the [design decisions](documentation/docs/development/design-decisions.md) for the save-as-you-go workflow and the [reorganisation runbook](documentation/docs/development/audit-period-reorganisation-runbook.md) for changes to organisation membership.
+3. Follow the [house style](https://github.com/pacharanero/house-style) for agent guidance and roadmap conventions. Use this project's Django, PostGIS and HTMX tooling. Keep shared instructions here and both tool entry points thin.
+
+## Working rules
+
+- Branch from current upstream `live`. Check remotes and local changes first. Use focused conventional commits and a PR targeting `live`. Push only when requested. Every push to `live` triggers deployment, including documentation changes.
+- Use synthetic records and disposable local services. Keep secrets and patient information out of commits, logs, screenshots and issues. Do not run deployment, data replacement or forced seeding commands as validation.
+- Preserve authentication, OTP and organisation access checks on full pages and HTMX requests. Test both allowed and denied cases when changing access.
+- Preserve historical attribution, extensions and submission locks. For changes to clinical fields, check saved values, history, progress and KPI results. Test date boundaries and avoid rewriting previous audit periods.
+- Trace a defect through related callers. Fix the shared cause where possible and add a regression test for the affected workflow. Keep unrelated formatting out of bug fixes.
+
+## Validation
+
+Check [Docker setup](documentation/docs/development/docker-setup.md) first. Confirm `envs/.env` points to disposable local services. A separate Compose project alone does not guarantee database isolation.
+
+- Focused test: `s/test --spin-up epilepsy12/tests/model_tests/test_imd.py` (substitute the relevant file).
+- Full PR check: `s/pr-check` in a dedicated checkout with its own Compose project. This starts and stops the stack and runs both pytest partitions.
+- For model changes, run `docker compose exec django python manage.py makemigrations --check --dry-run` with the local stack running. Exercise migrations on a clean local database.
+- For documentation, check links and `git diff --check`. Report what ran and any outstanding checks.
 
 ---
 
@@ -13,7 +36,6 @@
 - **Deployment target**: Azure Container Apps
 - **Container registry**: Azure Container Registry (ACR)
 - **Reverse proxy**: Caddy (handles HTTPS)
-- **Task queue**: Celery (celerybeat for scheduled tasks)
 - **Primary app**: `epilepsy12/` — all audit domain logic lives here
 - **Documentation**: Zensical site (previously MkDocs), served via a separate Docker Compose service and built into the image at deploy time
 - **Full docs**: https://e12.rcpch.ac.uk/docs
@@ -61,8 +83,6 @@ The `DJANGO_START_COMMAND` environment variable controls which start script the 
 |---|---|---|
 | `run-docker-compose-test-on-pr.yml` | PR to any branch | Runs the full pytest suite via `s/pr-check` |
 | `deploy.yml` | Push to `live` branch | Full build, test, and deploy to Azure via `s/ci` |
-| `staging_e12-staging-web-app-service.yml` | (see file) | Staging App Service deployment |
-| `auto-add-issues-to-project.yml` | Issue events | Automatically adds issues to the GitHub Project board |
 
 ### The `s/ci` Deployment Script (called by `deploy.yml`)
 
@@ -231,6 +251,5 @@ The following sections will be added over time:
 - `epilepsy12/common_view_functions/` — shared view logic
 - KPI calculation logic (`kpi.py`, `organisational_audit.py`)
 - Permissions and decorator patterns
-- Celery / celerybeat scheduled tasks
 - REST API (serializers, DRF)
 - Template and HTMX patterns
