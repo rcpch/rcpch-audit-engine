@@ -16,6 +16,14 @@ Epilepsy12 is a national clinical audit for England and Wales. Its Django applic
 - Preserve historical attribution, extensions and submission locks. For changes to clinical fields, check saved values, history, progress and KPI results. Test date boundaries and avoid rewriting previous audit periods.
 - Trace a defect through related callers. Fix the shared cause where possible and add a regression test for the affected workflow. Keep unrelated formatting out of bug fixes.
 
+## E12 changelog
+
+Review the [E12 Changelog](https://forum.rcpch.tech/t/796) in `e12-internal` weekly during active development and after significant deployments. Keep one topic and add dated replies when there is news for the team. The changelog is internal for now.
+
+1. Fetch the latest `live` branch and run `s/changelog` for the last seven days, or `s/changelog LAST_COVERED_SHA` for everything since the last update. The first post covers through `7f2165b7`. Keep the last covered commit in private working notes after each update.
+2. Check what actually deployed. Turn the draft into a short, friendly summary of what changed for staff and any action they need to take. Omit routine maintenance, patient information and sensitive technical details. Keep security findings in the separate private review.
+3. Get approval before publishing. Check the topic and category with `dsc`, preview the reply with `--dry-run`, then post and verify it. Mention `@rcpch-e12-team` when the update warrants notifying everyone.
+
 ## Validation
 
 Check [Docker setup](documentation/docs/development/docker-setup.md) first. Confirm `envs/.env` points to disposable local services. A separate Compose project alone does not guarantee database isolation.
@@ -67,6 +75,7 @@ All developer and CI operations are driven by short shell scripts in `s/`. These
 | `s/django-shell` | Opens a Django shell inside the django container |
 | `s/create-superuser` | Creates a Django superuser inside the running container |
 | `s/get-build-info` | Writes git metadata (hash, branch, etc.) to `build_info.json` for the build info page |
+| `s/changelog [last-covered-commit [live-ref]]` | Prints a draft from the last week on `rcpch/live`, falling back to `origin/live`. Never posts to the forum. |
 | `s/push-envs-github-secret` | Pushes environment secrets to GitHub Actions secrets |
 | `s/trust-caddy-ca` | Trusts Caddy's local CA certificate for local HTTPS development |
 | `s/restart` | Restarts compose services |

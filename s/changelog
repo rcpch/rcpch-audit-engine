@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Print a private Markdown draft from the last week's merges, or since a known commit.
+set -euo pipefail
+
+if (( $# > 2 )) || [[ ${1:-} == --help ]]; then
+    echo 'Usage: s/changelog [last-covered-commit [live-ref]]' >&2
+    if (( $# > 2 )); then exit 2; fi
+    exit 0
+fi
+
+ref=${2:-rcpch/live}
+if (( $# < 2 )) && ! git show-ref --verify --quiet refs/remotes/rcpch/live; then
+    ref=origin/live
+fi
+tip=$(git rev-parse --verify --end-of-options "$ref^{commit}")
+range=(--since='7 days ago' "$tip")
+if (( $# )); then
+    base=$(git rev-parse --verify --end-of-options "$1^{commit}")
+    git merge-base --is-ancestor "$base" "$tip" || {
+        echo 'The last covered commit must be an ancestor of the live ref.' >&2
+        exit 1
+    }
+    range=("$base..$tip")
+fi
+
+echo "Private draft through $tip. Check deployment and edit before sharing." >&2
+git log --first-parent --reverse --format='%cs%x1f%s%x1f%b%x00' "${range[@]}" -- |
+    awk -v RS='\0' -F '\037' '
+        NF >= 2 {
+            sub(/^\n/, "", $1)
+            title = $2
+            if ($2 ~ /^Merge pull request #[0-9]+ from /) {
+                split($2, words, " ")
+                number = substr(words[4], 2)
+                split($3, body, "\n")
+                if (body[1] != "") title = body[1]
+                title = title " ([#" number "](https://github.com/rcpch/rcpch-audit-engine/pull/" number "))"
+            }
+            print "- " $1 ": " title
+        }'
