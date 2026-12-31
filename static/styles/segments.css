@@ -78,6 +78,20 @@ justify-content: flex-end;
   .ui.rcpch_pink.segment {
     border-top-color: var(--rcpch_pink);
   }
+
+/* Leave room for the date and return button in the nested comorbidity editor. */
+@media (max-width: 480px) {
+    #comorbidities .ui.pink.message,
+    #comorbidities .ui.rcpch_pink.segment {
+        padding-inline: 1.5%;
+    }
+
+    #close-comorbidity {
+        max-width: 100%;
+        padding-inline: 0.5rem;
+        overflow-wrap: anywhere;
+    }
+}
   
 /* report builder */
 .ui.rcpch.segment {

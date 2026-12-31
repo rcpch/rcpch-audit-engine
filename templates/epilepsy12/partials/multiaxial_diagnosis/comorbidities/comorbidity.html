@@ -1,7 +1,9 @@
 
 
 {% csrf_token %}
-<div class="ui pink message" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<div class="ui pink message" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+    _="on htmx:beforeRequest add @disabled to #close-comorbidity
+       on htmx:afterRequest remove @disabled from #close-comorbidity">
 
     <div class="ui rcpch_pink segment">
         <div class='field'>
@@ -29,30 +31,21 @@
             {% include 'epilepsy12/partials/page_elements/select_model.html' with choices=comorbidity_choices hx_post=hx_post hx_target="#comorbidities" hx_trigger='change' hx_swap="innerHTML" hx_name='comorbidityentity' field_name='preferredTerm' field_name2='term' hx_default_text="Select a comorbidity..." test_positive=comorbidity.comorbidityentity.pk label=comorbidity.get_comorbidityentity_help_label_text reference=comorbidity.get_comorbidityentity_help_reference_text data_position='top left' enabled=can_edit %}
         </div>
 
-        <div class="fields">
-            <div class='field'>
-                <button class='ui rcpch_primary button'
-                    hx-trigger='click'
-                    hx-post='{% url "close_comorbidity" comorbidity_id=comorbidity.pk %}'
-                    hx-swap='innerHTML swap:500ms'
-                    name='comorbidity_return'
-                    hx-target='#comorbidities'
-                >
-                Save new Comorbidity
-                </button>
-            </div>
-            
-            <div class='field'>
-                <button class='ui rcpch_grey button'
-                    hx-trigger='click'
-                    hx-post='{% url "close_comorbidity" comorbidity_id=comorbidity.pk %}'
-                    hx-swap='innerHTML swap:500ms'
-                    name='comorbidity_cancel'
-                    hx-target='#comorbidities'
-                >
-                Cancel
-                </button>
-            </div>
+        <div class="field">
+            {% if can_edit and perms.epilepsy12.change_comorbidity %}
+                <p>Changes are saved automatically.</p>
+            {% endif %}
+            <button type="button" id="close-comorbidity"
+                hx-post='{% url "close_comorbidity" comorbidity_id=comorbidity.pk %}'
+                hx-target="#comorbidities"
+                {% if new_comorbidity %}
+                    class="ui rcpch_grey button" name="comorbidity_cancel"
+                {% else %}
+                    class="ui rcpch_primary button" name="comorbidity_return"
+                {% endif %}
+            >
+                {% if new_comorbidity %}Cancel{% else %}Return to comorbidities{% endif %}
+            </button>
         </div>
 
     </div>

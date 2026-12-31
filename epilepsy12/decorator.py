@@ -4,6 +4,7 @@ import logging
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import AccessMixin
 from .models import (
@@ -294,7 +295,7 @@ def lookup_child_if_user_has_permission(request_kwargs, user):
         pk = request_kwargs.get(key)
 
         if pk is not None:
-            obj = model.objects.get(pk=pk)
+            obj = get_object_or_404(model, pk=pk)
             child = via_fn(obj)
 
             # Direct access across the OrganisationIdentity succession
