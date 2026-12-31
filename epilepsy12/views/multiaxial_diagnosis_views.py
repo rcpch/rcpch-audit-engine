@@ -1,9 +1,11 @@
 from operator import itemgetter
 
 from django.contrib.auth.decorators import permission_required
-from django.views.decorators.http import require_POST
+from django.db import transaction
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from epilepsy12.constants import (
     EPILEPSY_SEIZURE_TYPE,
@@ -1639,6 +1641,7 @@ def add_comorbidity(request, can_edit, multiaxial_diagnosis_id):
 
     context = {
         "can_edit": can_edit,
+        "new_comorbidity": True,
         "comorbidity": comorbidity,
         "comorbidity_choices": comorbidity_choices,
     }
@@ -1661,7 +1664,7 @@ def edit_comorbidity(request, can_edit, comorbidity_id):
     POST request from comorbidities.html partial on button click to edit episode
     """
     # get a list of comorbidityentities for select, excluding those already chosen
-    comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
+    comorbidity = get_object_or_404(Comorbidity, pk=comorbidity_id)
     multiaxial_diagnosis = comorbidity.multiaxial_diagnosis
     comorbidity_choices = get_comorbidity_choices(
         multiaxial_diagnosis=multiaxial_diagnosis, comorbidity_id=comorbidity_id
@@ -1690,7 +1693,7 @@ def remove_comorbidity(request, can_edit, comorbidity_id):
     """
     POST request from comorbidities.html partial on button click to edit episode
     """
-    comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
+    comorbidity = get_object_or_404(Comorbidity, pk=comorbidity_id)
     multiaxial_diagnosis_id = comorbidity.multiaxial_diagnosis.pk
     comorbidity.delete()
     # requery multiaxial diagnosis now comorbidity removed
@@ -1720,19 +1723,32 @@ def remove_comorbidity(request, can_edit, comorbidity_id):
 @user_may_view_this_child()
 @permission_required("epilepsy12.view_comorbidity", raise_exception=True)
 def close_comorbidity(request, can_edit, comorbidity_id):
-    """
-    Call back from onclick of close comorbidity in comorbidity.html
-    returns the episodes list partial
-    """
-    comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
-    multiaxial_diagnosis = comorbidity.multiaxial_diagnosis
+    """Return to the list, discarding only an untouched placeholder from Add."""
+    can_discard = (
+        request.method == "POST"
+        and can_edit
+        and request.user.has_perm("epilepsy12.delete_comorbidity")
+    )
+    with transaction.atomic():
+        entries = Comorbidity.objects.all()
+        if can_discard:
+            # An autosave may have filled the row since the editor was rendered.
+            entries = entries.select_for_update()
+        comorbidity = get_object_or_404(entries, pk=comorbidity_id)
+        multiaxial_diagnosis = comorbidity.multiaxial_diagnosis
 
-    # if all the fields are none this was not completed - delete the record
-    if (
-        completed_fields(comorbidity) == 0
-        or request.htmx.trigger_name == "comorbidity_cancel"
-    ):
-        comorbidity.delete()
+        # Deleting a comorbidity also deletes its history. A Cancel from an
+        # older tab must never discard even a partially saved diagnosis.
+        if (
+            can_discard
+            and comorbidity.comorbidityentity_id is None
+            and comorbidity.comorbidity_diagnosis_date is None
+            and comorbidity.updated_by_id is None
+            and not comorbidity.history.exclude(
+                comorbidityentity=None, comorbidity_diagnosis_date=None
+            ).exists()
+        ):
+            comorbidity.delete()
 
     comorbidities = Comorbidity.objects.filter(
         multiaxial_diagnosis=multiaxial_diagnosis
@@ -1744,14 +1760,15 @@ def close_comorbidity(request, can_edit, comorbidity_id):
         "comorbidities": comorbidities,
     }
 
-    response = recalculate_form_generate_response(
-        model_instance=comorbidity.multiaxial_diagnosis,
+    template = "epilepsy12/partials/multiaxial_diagnosis/comorbidities/comorbidities.html"
+    if not can_discard:
+        return render(request, template, context)
+    return recalculate_form_generate_response(
+        model_instance=multiaxial_diagnosis,
         request=request,
-        template="epilepsy12/partials/multiaxial_diagnosis/comorbidities/comorbidities.html",
+        template=template,
         context=context,
     )
-
-    return response
 
 
 @login_and_otp_required()
@@ -1763,7 +1780,7 @@ def comorbidity_diagnosis_date(request, can_edit, comorbidity_id):
     """
 
     try:
-        comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
+        comorbidity = get_object_or_404(Comorbidity, pk=comorbidity_id)
         error_message = None
         validate_and_update_model(
             request=request,
@@ -1778,7 +1795,7 @@ def comorbidity_diagnosis_date(request, can_edit, comorbidity_id):
 
     # get a list of all comorbidityentities for select, excluding those already chosen
     # except current comorbidity selection
-    comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
+    comorbidity = get_object_or_404(Comorbidity, pk=comorbidity_id)
     multiaxial_diagnosis = comorbidity.multiaxial_diagnosis
     comorbidity_choices = get_comorbidity_choices(
         multiaxial_diagnosis=multiaxial_diagnosis, comorbidity_id=comorbidity_id
@@ -1826,7 +1843,7 @@ def comorbidity_diagnosis(request, can_edit, comorbidity_id):
 
     # get a list of all comorbidityentities for select, excluding those already chosen
     # except current comorbidity selection
-    comorbidity = Comorbidity.objects.get(pk=comorbidity_id)
+    comorbidity = get_object_or_404(Comorbidity, pk=comorbidity_id)
     multiaxial_diagnosis = comorbidity.multiaxial_diagnosis
 
     comorbidity_choices = get_comorbidity_choices(
